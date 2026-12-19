@@ -1,3 +1,63 @@
+# Photo Organizer in Rust
+
+This branch keeps the Python CLI as a reference. Build with Rust 1.88+ and
+install ExifTool for files without a native capture date (see below).
+
+```sh
+cargo build --release --locked
+# Preview first. Omit -d to actually move photos.
+./target/release/canon-rename -d /path/to/photos
+./target/release/canon-rename -d --exiftool-only /path/to/photos
+./target/release/canon-rename -w 8 -o /path/to/output /path/to/photos
+cargo test --release --locked
+```
+
+On Windows use `target\release\canon-rename.exe`. The same short options and
+folder layout as the Python CLI apply. In Rust, `-w` also limits metadata
+parallelism, and `-v` prints individual moves. The summary reports native hits.
+
+The fast path reads up to 16 KiB per file, looking for DateTimeOriginal in
+Canon CR3 (moov / Canon UUID / CMT2), JPEG APP1 or TIFF-based ARW, NEF and DNG.
+Unrecognized layouts, missing tags and invalid dates go to batched ExifTool
+along with ORF, RAF and RW2. Only files inspected without a usable date use
+local modification time. A failed ExifTool batch aborts before any moves.
+Use `--exiftool-only` for comparison, especially with edited or conflicting
+metadata. The native reader does not reconcile XMP or validate image payloads.
+
+Use UTF-8 filenames and trusted, stable source and destination directories.
+Cross-volume moves copy to a temporary file in the destination directory,
+preserve file permissions and timestamps, sync and publish without replacing
+existing files, then remove the source. Extended attributes and ACLs are
+not explicitly copied. Ctrl+C stops new moves and allows in-flight moves
+to finish. A running ExifTool batch may delay shutdown.
+
+## Reproduce the benchmark
+
+```sh
+python scripts/benchmark.py sample.CR3 sample.JPG --pairs 500 --runs 5
+```
+
+The script makes disposable copies in the system temp directory. Allow space
+for 500 copies of each file, or reduce `--pairs` for full-sized images.
+It times CLI startup through exit, excludes fixture setup, alternates run
+order and checks preview lines and final relative paths across implementations.
+
+On Linux with ExifTool 13.25, 500 copies each of the ExifTool test fixtures
+[CanonRaw.cr3](https://github.com/exiftool/exiftool/blob/master/t/images/CanonRaw.cr3)
+and [Canon.jpg](https://github.com/exiftool/exiftool/blob/master/t/images/Canon.jpg)
+gave these medians over five runs with default worker counts.
+
+| 1,000 files | Python | Rust release |
+| --- | ---: | ---: |
+| Preview | 2,423 ms | 6.6 ms |
+| Same-filesystem moves | 2,702 ms | 10.4 ms |
+
+This measures small, freshly copied, cached files with 100% native date hits.
+The main saving is skipping ExifTool. It does not predict SD card, network
+storage, cold cache or cross-volume throughput.
+
+---
+
 # Photo Organizer (`rename_and_move_files.py`)
 
 Fast batch photo organization by EXIF date.
