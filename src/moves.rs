@@ -49,7 +49,7 @@ pub fn move_file(src: &Path, dst: &Path) -> io::Result<()> {
     }
 }
 
-fn copy_move(src: &Path, dst: &Path) -> io::Result<()> {
+pub fn copy_file(src: &Path, dst: &Path) -> io::Result<File> {
     use same_file::Handle;
     let mut input = File::open(src)?;
     let meta = input.metadata()?;
@@ -67,7 +67,12 @@ fn copy_move(src: &Path, dst: &Path) -> io::Result<()> {
     if Handle::from_file(input)? != Handle::from_path(src)? {
         return Err(io::Error::other("Source replaced during copy"));
     }
-    let published = tmp.persist_noclobber(dst).map_err(|e| e.error)?;
+    tmp.persist_noclobber(dst).map_err(|e| e.error)
+}
+
+fn copy_move(src: &Path, dst: &Path) -> io::Result<()> {
+    use same_file::Handle;
+    let published = copy_file(src, dst)?;
     if let Err(e) = fs::remove_file(src) {
         if Handle::from_file(published)? == Handle::from_path(dst)? {
             fs::remove_file(dst)?;
@@ -88,6 +93,7 @@ mod tests {
         fs::write(&a, b"source").unwrap();
         fs::write(&b, b"existing").unwrap();
         assert!(move_file(&a, &b).is_err());
+        assert!(copy_file(&a, &b).is_err());
         assert!(copy_move(&a, &b).is_err());
         assert_eq!(fs::read(&b).unwrap(), b"existing");
         fs::remove_file(&b).unwrap();

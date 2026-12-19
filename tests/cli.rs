@@ -103,3 +103,39 @@ fn skips_symlinks() {
     std::os::unix::fs::symlink("missing", dir.path().join("test.jpg")).unwrap();
     assert!(cli(dir.path()).status().unwrap().success());
 }
+
+#[test]
+fn copy_preserves_source_and_allocates_independent_duplicates() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("input");
+    let output = dir.path().join("output");
+    fs::create_dir(&input).unwrap();
+    let src = input.join("IMG.CR3");
+    fs::write(&src, cr3()).unwrap();
+    let run = |args: &[&str]| {
+        let result = cli(&input)
+            .args(args)
+            .arg("-o")
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        result
+    };
+    run(&["-c", "-d"]);
+    assert!(!output.exists());
+    let first = run(&["--copy"]);
+    assert!(String::from_utf8_lossy(&first.stderr).contains("Copied: 1"));
+    let day = output.join("2024_02_29");
+    let dst = day.join("2024_02_29_123456_IMG.CR3");
+    assert_eq!(fs::read(&dst).unwrap(), cr3());
+    assert!(!same_file::is_same_file(&src, &dst).unwrap());
+    fs::write(&dst, b"edited").unwrap();
+    run(&["-c"]);
+    assert_eq!(fs::read(&src).unwrap(), cr3());
+    assert_eq!(fs::read(dst).unwrap(), b"edited");
+    assert_eq!(
+        fs::read(day.join("2024_02_29_123456_IMG_2.CR3")).unwrap(),
+        cr3()
+    );
+}

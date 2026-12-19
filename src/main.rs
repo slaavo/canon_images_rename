@@ -30,13 +30,16 @@ struct Options {
     /// Place RAW files in !orig too
     #[arg(short, long)]
     raw_subfolder: bool,
+    /// Copy photos and keep the original files in place
+    #[arg(short, long)]
+    copy: bool,
     /// Print the plan without changing photos or output directories
     #[arg(short, long)]
     dry_run: bool,
-    /// Show ExifTool diagnostics and individual moves
+    /// Show ExifTool diagnostics and individual transfers
     #[arg(short, long)]
     verbose: bool,
-    /// Parallel workers for metadata and moves
+    /// Parallel workers for metadata and transfers
     #[arg(short,long,default_value_t=12,value_parser=clap::value_parser!(u8).range(1..=64))]
     workers: u8,
     /// Use ExifTool for every photo, bypassing native metadata readers
@@ -155,6 +158,9 @@ fn run(opt: Options) -> Result<usize> {
     rayon::ThreadPoolBuilder::new()
         .num_threads(opt.workers.into())
         .build_global()?;
+    if opt.copy {
+        eprintln!("Copy mode: source files will be retained");
+    }
     let mut files = scan(&input)?;
     metadata::read(&mut files, opt.exiftool_only, opt.verbose)?;
     let mut folders = HashSet::new();
@@ -209,13 +215,18 @@ fn run(opt: Options) -> Result<usize> {
         fs::create_dir_all(day.join("!orig"))?;
         fs::create_dir_all(day.join("!jpg"))?;
     }
-    let moved: usize = tasks
+    let completed: usize = tasks
         .par_iter()
         .filter(|(src, dst)| {
             if stopped() {
                 return false;
             }
-            match moves::move_file(src, dst) {
+            let result = if opt.copy {
+                moves::copy_file(src, dst).map(drop)
+            } else {
+                moves::move_file(src, dst)
+            };
+            match result {
                 Ok(()) => {
                     if opt.verbose {
                         eprintln!("{} -> {}", src.display(), dst.display());
@@ -229,8 +240,9 @@ fn run(opt: Options) -> Result<usize> {
             }
         })
         .count();
-    errors += tasks.len() - moved;
-    eprintln!("Moved: {moved}, failed or skipped: {errors}");
+    errors += tasks.len() - completed;
+    let action = if opt.copy { "Copied" } else { "Moved" };
+    eprintln!("{action}: {completed}, failed or skipped: {errors}");
     Ok(errors)
 }
 

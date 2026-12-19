@@ -12,6 +12,15 @@ cargo build --release --locked
 cargo test --release --locked
 ```
 
+Use `-c` or `--copy` to keep the source photos. Without this flag the default
+is to move them. A second copy into the same output creates numbered duplicates
+(`_2`, `_3`, …). Add `-d` to preview without writing anything to the destination.
+
+```sh
+./target/release/canon-rename -c -d -o /path/to/output /path/to/photos
+./target/release/canon-rename --copy -o /path/to/output /path/to/photos
+```
+
 On Windows use `target\release\canon-rename.exe`. The same short options and
 folder layout as the Python CLI apply. In Rust, `-w` also limits metadata
 parallelism, and `-v` prints individual moves. The summary reports native hits.
@@ -25,9 +34,9 @@ Use `--exiftool-only` for comparison, especially with edited or conflicting
 metadata. The native reader does not reconcile XMP or validate image payloads.
 
 Use UTF-8 filenames and trusted, stable source and destination directories.
-Cross-volume moves copy to a temporary file in the destination directory,
+Copies and cross-volume moves write to a temporary file in the destination directory,
 preserve file permissions and timestamps, sync and publish without replacing
-existing files, then remove the source. Extended attributes and ACLs are
+existing files. Only moves remove the source. Extended attributes and ACLs are
 not explicitly copied. Ctrl+C stops new moves and allows in-flight moves
 to finish. A running ExifTool batch may delay shutdown.
 
